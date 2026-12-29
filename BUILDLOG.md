@@ -11,7 +11,8 @@ A record of development progress, technical decisions, AI assistance, correction
 ## Phase 1: Design
 
 **Dates:** 28–29 December 2026
-**Status:** design drafted and reviewed, not implemented. The local Git repository is initialised; the first commit and the public GitHub repository are pending
+
+**Status:** design drafted and reviewed, not implemented. The first commit is in a public GitHub repository
 
 ### Progress
 
@@ -23,8 +24,8 @@ A record of development progress, technical decisions, AI assistance, correction
 | Add diagrams to `DESIGN.md` and a one-page `DESIGN_OVERVIEW.md` (approved by me, written by Claude Code) | Done |
 | Initialise the local Git repository | Done |
 | Verify `.gitignore` | Done |
-| Make the first local commit | Pending |
-| Create the public GitHub repository | Pending |
+| Make the first local commit | Done |
+| Create the public GitHub repository and make the initial push | Done |
 | Application implementation: code, migrations, tests and Stripe integration | Not started |
 
 ### Technical decisions
@@ -83,5 +84,6 @@ I worked through guided exercises on:
 - **Checked:** Claude Code ran a pattern search for Stripe keys and email addresses in the first versions of `DESIGN.md`, `.gitignore` and this log, and repeated it on 29 December 2026 for the current versions and `DESIGN_OVERVIEW.md`. It found none. A pattern search can miss unusual formats.
 - **Checked:** Claude Code tested `.gitignore` with `git check-ignore` and a dry-run `git add`. Git ignores `.env`, `.env.local` and the capstone PDF, and does not ignore `.env.example`. The `.env` names were tested as paths only; no such files or real secrets existed.
 - **Checked:** Claude Code listed the settings of the PostgreSQL 16 and 17 Docker images. `transaction_timeout` exists in 17 and not in 16. Its behaviour was not tested.
-- **Checked:** Claude Code rendered the five `DESIGN.md` diagrams with Mermaid 11 in a browser, in light and dark mode, without syntax errors. How GitHub displays them has not been checked.
+- **Checked:** Claude Code rendered the five `DESIGN.md` diagrams with Mermaid 11 in a browser, in light and dark mode, without syntax errors.
+- **Checked:** Claude Code viewed all five diagrams on GitHub after the initial push. All five displayed, but GitHub's automatic layout placed step 3 of the worker diagram above steps 1 and 2. Two layout settings were added so that it starts at step 1; its steps, arrows and wording are unchanged. The corrected diagram was checked in GitHub's preview before being committed.
 - **Not yet tested:** any system behaviour. There is no application code and no automated tests, so the design's guarantees remain unproven.

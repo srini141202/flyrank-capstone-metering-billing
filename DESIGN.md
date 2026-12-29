@@ -311,7 +311,7 @@ flowchart LR
 **Processing an event** (background worker, a separate process)
 
 ```mermaid
-%%{init: {"theme": "base", "themeVariables": {"lineColor": "#64748B", "textColor": "#1F2937", "edgeLabelBackground": "#F1F5F9"}, "flowchart": {"subGraphTitleMargin": {"top": 6, "bottom": 22}}}}%%
+%%{init: {"layout": "dagre", "theme": "base", "themeVariables": {"lineColor": "#64748B", "textColor": "#1F2937", "edgeLabelBackground": "#F1F5F9"}, "flowchart": {"diagramPadding": 80, "subGraphTitleMargin": {"top": 6, "bottom": 22}}}}%%
 flowchart TB
     loop["Worker loop"]:::ext --> out{"1. Any processing event<br/>with 5 attempts and<br/>an expired claim?"}:::logic
     out -->|"yes"| close["Close-out transaction<br/>write ERROR alert,<br/>mark failed, commit"]:::bad
