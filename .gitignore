@@ -1,0 +1,22 @@
+# Secrets: never commit these
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+
+# macOS and editors
+.DS_Store
+.vscode/
+.idea/
+
+# FlyRank's official brief (their document, not ours to publish)
+/Usage Metering Billing Engine Live Capstone.pdf

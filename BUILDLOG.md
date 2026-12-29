@@ -1,0 +1,87 @@
+# Build Log
+
+A record of development progress, technical decisions, AI assistance, corrections and verification for the Usage Metering & Billing Engine.
+
+**AI disclosure:** this project is developed with Claude Code. In Phase 1:
+
+- **Claude Code** drafted and revised all the documents, including this log and the diagrams. It proposed most of the technical decisions, explained the concepts and set the exercises.
+- **I** worked through the exercises with its guidance, reviewed the documents, asked for corrections and approved the changes.
+- **Not yet done by anyone:** application code and application testing.
+
+## Phase 1: Design
+
+**Dates:** 28–29 December 2026
+**Status:** design drafted and reviewed, not implemented. The local Git repository is initialised; the first commit and the public GitHub repository are pending
+
+### Progress
+
+| Work | Status |
+|---|---|
+| Review the capstone brief and available development tools (by Claude Code) | Done |
+| Draft `DESIGN.md`, `.gitignore` and this log (by Claude Code) | Done |
+| Apply design review changes to `DESIGN.md` (approved by me, written by Claude Code) | Done |
+| Add diagrams to `DESIGN.md` and a one-page `DESIGN_OVERVIEW.md` (approved by me, written by Claude Code) | Done |
+| Initialise the local Git repository | Done |
+| Verify `.gitignore` | Done |
+| Make the first local commit | Pending |
+| Create the public GitHub repository | Pending |
+| Application implementation: code, migrations, tests and Stripe integration | Not started |
+
+### Technical decisions
+
+These are design decisions. None has been implemented yet.
+
+| Decision | Reason |
+|---|---|
+| Shared tables with a `tenant_id`; the tenant is identified by a hashed API key | Simple to operate, and intended to stop customers acting as another tenant |
+| One usage event per request, with `UNIQUE (tenant_id, idempotency_key)` | Lets the database reject a retry that would be counted twice |
+| Reject a reused key when the request contents differ | Avoids guessing which request the customer meant |
+| Lock per tenant while checking quota and saving usage | Intended to stop simultaneous requests from exceeding a limit |
+| Allow when `used + requested <= limit`, for both calls and tokens | Gives an exact, testable boundary |
+| 429 for an exhausted quota; 402 for a payment problem | Tells the customer which action will fix the problem |
+| Money stored as whole nano-dollars | Token prices are far below one cent, and floats are not exact |
+| Only signed Stripe events can change a plan | Visiting a success page does not prove payment |
+| Background worker using a PostgreSQL table as its queue | Intended to meet the background job requirement without extra infrastructure |
+| PostgreSQL 17 or later | The worker design relies on `transaction_timeout`, which version 16 does not have |
+
+### AI assistance
+
+- **Design:** Claude Code proposed the table structure and the decisions above. It also suggested Pro's limits and all prices. `DESIGN.md` marks these as proposed until I approve them. Free's limits come from the capstone brief.
+- **Documentation:** Claude Code wrote `DESIGN.md`, `DESIGN_OVERVIEW.md`, `.gitignore` and this log.
+- **Learning support:** Claude Code explained the concepts, set exercises and reviewed my answers.
+- **Implementation and debugging:** none yet, as no application code exists.
+
+### Concepts and exercises covered
+
+I worked through guided exercises on:
+
+- Relationships between tenants, plans, subscriptions and usage events
+- Idempotency keys and their scope within a tenant
+- Quota boundaries, request validation and status codes
+- Integer money and pricing across the four token types
+- Webhook signatures and duplicate events
+- Race conditions and per-tenant locking
+- Month boundaries in UTC
+- Worker crashes and retries, using the worker design as it was before the corrections below
+
+### Design omissions and corrections
+
+| Type | Issue | Resolution |
+|---|---|---|
+| AI error | Claude Code's example request let the customer supply the token counts used for billing, so a customer could under-report usage | Design changed: the customer picks a named scenario and the server sets the counts |
+| Omission | The initial design did not store each usage event's cost, so a later price change could alter the reply to a retry | Added `cost_nano_dollars` to the `usage_events` design |
+| Omission | A design review found missing detail on the API contract, one-subscription model, row locking, background worker and raw-body signature checks | Added to `DESIGN.md` |
+| Omission | The worker design saved an attempt only after an ordinary failure, so an event that repeatedly crashed the worker could be retried forever | Attempts are saved when an event is claimed, and claims expire |
+| AI error | Claude Code's first version of that fix said events would be marked `failed` after a fifth crash, but no step could find them. I identified this in review | Added a separate step that closes out exhausted events |
+| Omission | The worker design did not check claim expiry before processing, or limit how long a hung worker could hold locks | Added one definition of a valid claim, plus transaction and worker timeouts. This requires PostgreSQL 17 or later |
+| Clarification | The worker design did not state plainly that alerts can repeat, or separate the internal watchdog, Docker Compose's restart policy and an external supervisor | The design now says that a running worker attempts each alert at least once, and that seeing it depends on worker recovery and log retention. A completely frozen worker is a documented limitation, as no external supervisor is included |
+| Omission | Checking for an event ID before inserting it could allow simultaneous duplicate webhook deliveries to pass the check | The receiving flow was corrected using an atomic `INSERT ... ON CONFLICT (event_id) DO NOTHING` operation |
+
+### Verification
+
+- **Checked:** Claude Code recalculated two pricing exercises with a short inline Python command. The totals matched: 900,000 nano-dollars of token cost for one request, and 5,700,000 for a month of three such requests including call charges. This checked the arithmetic only, not application code.
+- **Checked:** Claude Code ran a pattern search for Stripe keys and email addresses in the first versions of `DESIGN.md`, `.gitignore` and this log, and repeated it on 29 December 2026 for the current versions and `DESIGN_OVERVIEW.md`. It found none. A pattern search can miss unusual formats.
+- **Checked:** Claude Code tested `.gitignore` with `git check-ignore` and a dry-run `git add`. Git ignores `.env`, `.env.local` and the capstone PDF, and does not ignore `.env.example`. The `.env` names were tested as paths only; no such files or real secrets existed.
+- **Checked:** Claude Code listed the settings of the PostgreSQL 16 and 17 Docker images. `transaction_timeout` exists in 17 and not in 16. Its behaviour was not tested.
+- **Checked:** Claude Code rendered the five `DESIGN.md` diagrams with Mermaid 11 in a browser, in light and dark mode, without syntax errors. How GitHub displays them has not been checked.
+- **Not yet tested:** any system behaviour. There is no application code and no automated tests, so the design's guarantees remain unproven.
