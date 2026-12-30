@@ -1,4 +1,4 @@
-"""Settings read from environment variables, or from .env during development."""
+"""Approved prices and scenarios, and settings read from the environment."""
 
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -27,3 +27,33 @@ class Settings(BaseSettings):
             port=self.postgres_port,
             database=self.postgres_db,
         )
+
+
+# Prices in whole nano-dollars ($1 = 1,000,000,000 nano-dollars).
+PRICE_PER_CALL = 1_000_000
+PRICE_PER_INPUT_TOKEN = 1_000
+PRICE_PER_CACHED_INPUT_TOKEN = 100
+PRICE_PER_OUTPUT_TOKEN = 4_000
+PRICE_PER_REASONING_TOKEN = PRICE_PER_OUTPUT_TOKEN  # reasoning is billed as output
+
+# Simulated usage. The customer picks a name; the server sets the token counts.
+SCENARIOS = {
+    "small": {
+        "input_tokens": 10,
+        "cached_input_tokens": 0,
+        "output_tokens": 10,
+        "reasoning_tokens": 0,
+    },
+    "standard": {
+        "input_tokens": 200,
+        "cached_input_tokens": 1_000,
+        "output_tokens": 100,
+        "reasoning_tokens": 50,
+    },
+    "large": {
+        "input_tokens": 4_000,
+        "cached_input_tokens": 3_000,
+        "output_tokens": 2_000,
+        "reasoning_tokens": 1_000,
+    },
+}

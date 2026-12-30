@@ -35,7 +35,7 @@ Phase 2 records who wrote each part separately.
 
 ### Technical decisions
 
-These are design decisions. None has been implemented yet.
+These are design decisions. None had been implemented in Phase 1.
 
 | Decision | Reason |
 |---|---|
@@ -104,7 +104,7 @@ I worked through guided exercises on:
 
 ## Phase 2: Core billing logic
 
-**Status:** in progress. Only the project setup is done. No billing logic, tables or migrations exist yet
+**Status:** in progress. The project setup and cost calculation are done. No tables, migrations or endpoints exist yet
 
 ### Stage 0: Project setup
 
@@ -126,3 +126,26 @@ I worked through guided exercises on:
 - **Checked:** loading the settings without a user, password or database name fails and names the missing values.
 - **Checked:** Git ignores `.env` and `.venv`, and the real password is in no file that Git can see.
 - **Not yet tested:** any billing behaviour.
+
+### Stage 1: Cost calculation
+
+**Date:** 30 December 2026
+
+| Work | Who | Status |
+|---|---|---|
+| Exercise on layers, pure functions and cost calculation, including one cost worked out by hand | Me, reviewed by Claude Code | Done |
+| Approved prices and scenarios in `app/config.py` | Claude Code | Done |
+| 11 tests in `tests/test_pricing.py` | Claude Code | Done |
+| Name, inputs and description of `calculate_cost` in `app/logic/pricing.py` | Claude Code | Done |
+| The calculation inside `calculate_cost` | Me, with hints from Claude Code | Done |
+
+**What I learned**
+
+- My first version worked out the five costs but did not return a total, so the function gave back `None` and 11 tests failed. I added the `return` line and used clearer variable names, as Claude Code suggested.
+- I needed more practice on side effects, on why a test should control its inputs, and on why expected values should not be calculated from the code's own prices.
+
+**Verification**
+
+- **Tested:** all 12 automated tests pass. They cover the three approved scenario totals, each category on its own, my hand-calculated example (3,300,000 nano-dollars), no usage, and a whole-number result.
+- **Checked:** before I wrote the calculation, Claude Code ran the tests against one correct version and six deliberate mistakes in a temporary copy, since deleted. The correct version passed and every mistake was caught.
+- **Not yet tested:** saving usage, retries, quotas and any endpoint, because none exists yet.

@@ -1,6 +1,6 @@
 # Design Overview: Usage Metering & Billing Engine
 
-**Status:** design only, not implemented or tested. Details, diagrams and open questions are in [DESIGN.md](DESIGN.md).
+**Status:** design approved, implementation in progress. Details, diagrams and open questions are in [DESIGN.md](DESIGN.md).
 
 ## Problem
 
