@@ -104,7 +104,7 @@ I worked through guided exercises on:
 
 ## Phase 2: Core billing logic
 
-**Status:** in progress. The project setup and cost calculation are done. No tables, migrations or endpoints exist yet
+**Status:** in progress. The project setup, cost calculation and first four database tables are done. No endpoints exist yet, and nothing saves usage yet
 
 ### Stage 0: Project setup
 
@@ -149,3 +149,30 @@ I worked through guided exercises on:
 - **Tested:** all 12 automated tests pass. They cover the three approved scenario totals, each category on its own, my hand-calculated example (3,300,000 nano-dollars), no usage, and a whole-number result.
 - **Checked:** before I wrote the calculation, Claude Code ran the tests against one correct version and six deliberate mistakes in a temporary copy, since deleted. The correct version passed and every mistake was caught.
 - **Not yet tested:** saving usage, retries, quotas and any endpoint, because none exists yet.
+
+### Stage 2: Database models and migration
+
+**Date:** 30 December 2026
+
+| Work | Who | Status |
+|---|---|---|
+| Exercises on keys, database rules and migrations | Me, reviewed by Claude Code | Done |
+| `app/data/database.py` and the `Tenant`, `Subscription` and `UsageEvent` models | Claude Code | Done |
+| The `Plan` model in `app/data/models.py` | Me, with hints from Claude Code | Done |
+| Alembic setup and the first migration, which also adds the Free and Pro plans | Claude Code, then read together | Done |
+| Separate test database in `tests/conftest.py`, and 11 of the 12 test cases in `tests/test_schema.py` | Claude Code | Done |
+| `test_second_plan_called_free_is_refused` | Me, with hints from Claude Code | Done |
+| Run all the tests | Claude Code and me | Done |
+
+**What I learned**
+
+- In my first `Plan` model I used `Index()` instead of `Identity()`, and left out the rule that plan names must be unique. I also typed `= None` for the limits, because Claude Code's instructions were unclear. I fixed all three.
+- My first test passed but proved nothing. It prepared the second Free plan but never sent it to PostgreSQL. Adding the `assert_refused` line fixed it.
+- I needed more practice on choosing the right database rule, and on which table each foreign key points to.
+
+**Verification**
+
+- **Tested:** all 24 automated tests pass. The 12 new ones show that PostgreSQL refuses a repeated key for one tenant, negative amounts, a subscription for a missing tenant, an unknown status and a second Free plan. They also show that two tenants can use the same key, and that the approved plan limits are saved.
+- **Checked:** Claude Code ran the migration on the empty project database, undid it and ran it again. Alembic then found no differences from the models.
+- **Checked:** in temporary copies, since deleted, Claude Code broke the migration in six ways. Each time, only the matching test failed.
+- **Not yet tested:** saving usage through the application, retries, quotas, simultaneous requests and any endpoint, because none of that code exists yet.
