@@ -104,7 +104,7 @@ I worked through guided exercises on:
 
 ## Phase 2: Core billing logic
 
-**Status:** in progress. The project setup, cost calculation and first four database tables are done. No endpoints exist yet, and nothing saves usage yet
+**Status:** in progress. The project setup, cost calculation, first four database tables and API key check are done. No endpoints exist yet, and nothing saves usage yet
 
 ### Stage 0: Project setup
 
@@ -176,3 +176,32 @@ I worked through guided exercises on:
 - **Checked:** Claude Code ran the migration on the empty project database, undid it and ran it again. Alembic then found no differences from the models.
 - **Checked:** in temporary copies, since deleted, Claude Code broke the migration in six ways. Each time, only the matching test failed.
 - **Not yet tested:** saving usage through the application, retries, quotas, simultaneous requests and any endpoint, because none of that code exists yet.
+
+### Stage 3: API keys and tenant authentication
+
+**Date:** 30 December 2026
+
+| Work | Who | Status |
+|---|---|---|
+| Exercises on API keys, hashing, 401 replies and how FastAPI reads a header | Me, reviewed by Claude Code | Done |
+| Choose SHA-256, as Claude Code suggested, and the `X-API-Key` header instead of the suggested `Authorization: Bearer` | Me | Approved |
+| `generate_api_key` and 5 tests in `tests/test_api_keys.py` | Claude Code | Done |
+| `hash_api_key` in `app/logic/api_keys.py` | Me, with hints and a fill-in-the-blanks outline from Claude Code | Done |
+| Tenant lookup, 401 check and first version of the app (`app/data/queries.py`, `app/api/auth.py`, `app/main.py`) | Claude Code | Done |
+| 4 tests in `tests/test_auth.py` | Claude Code | Done |
+| `scripts/seed.py`, which creates one practice customer on Free and one on Pro | Claude Code | Done |
+| Run the seed script on the project database | Me | Done |
+
+**What I learned**
+
+- My first two versions of `hash_api_key` failed because I called names that do not exist in Python's `hashlib` module. The error messages and hints helped me find `sha256`.
+- I first thought that hashing a key was not a pure function, and that a request with a wrong key could still be charged. Both were wrong: the same key always gives the same hash, and a refused request never reaches the route.
+
+**Verification**
+
+- **Tested:** all 33 automated tests pass. The 9 new ones cover key generation, a known SHA-256 example made with a separate tool, a missing key, an unknown key, two tenants with their own keys, and a stolen hash sent as a key.
+- **Checked:** in a temporary copy, since deleted, Claude Code made five deliberate mistakes in the lookup and the 401 check. At least one test caught each of them.
+- **Checked:** Claude Code tried the seed script in a temporary database, since deleted. A crash halfway saved nothing, each printed key found its own tenant, and a second run changed nothing. The script has no automated test.
+- **Checked:** after I ran the script, the project database had two tenants, one on Free and one on Pro, with only hashes stored.
+- **Not yet tested:** the check on a real endpoint, because none exists yet. The tests use a small practice route.
+- **Known issue:** the tests show a warning that FastAPI's test client now prefers the `httpx2` package. They still pass, and I have not changed any packages.
