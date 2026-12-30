@@ -104,7 +104,7 @@ I worked through guided exercises on:
 
 ## Phase 2: Core billing logic
 
-**Status:** in progress. The project setup, cost calculation, first four database tables and API key check are done. No endpoints exist yet, and nothing saves usage yet
+**Status:** in progress. The project setup, cost calculation, first four database tables, API key check and usage recording are done. No endpoints exist yet, so only the tests record usage so far
 
 ### Stage 0: Project setup
 
@@ -205,3 +205,32 @@ I worked through guided exercises on:
 - **Checked:** after I ran the script, the project database had two tenants, one on Free and one on Pro, with only hashes stored.
 - **Not yet tested:** the check on a real endpoint, because none exists yet. The tests use a small practice route.
 - **Known issue:** the tests show a warning that FastAPI's test client now prefers the `httpx2` package. They still pass, and I have not changed any packages.
+
+### Stage 4: Usage recording and idempotency
+
+**Date:** 30 December 2026
+
+| Work | Who | Status |
+|---|---|---|
+| Exercises on retries, reused keys, the tenant lock and the order of the steps | Me, reviewed by Claude Code | Done |
+| Name, inputs and description of `classify_request` in `app/logic/metering.py`, and its 3 tests | Claude Code | Done |
+| The decision inside `classify_request`: new, retry or conflict | Me, with hints and a similar example from Claude Code | Done |
+| Lock, search and save steps in `app/data/queries.py` | Claude Code | Done |
+| `record_usage` in `app/data/usage.py`, which runs the steps in order. This file was not in the original plan. It keeps database code out of `metering.py` | Claude Code | Done |
+| 4 database tests in `tests/test_metering.py` | Claude Code | Done |
+
+**What I learned**
+
+- My first `classify_request` had the right logic but returned `"Conflict"` instead of `"conflict"`. A test caught it, and I fixed it.
+- I first described the lock being released only when a request finishes normally. A crash also releases it, because the transaction ends.
+- I could not explain why the tests still passed without the lock. They send one request at a time, so nothing ever has to wait. I need to revise this before the concurrency tests.
+
+**Verification**
+
+- **Tested:** all 40 automated tests pass. The 7 new ones cover the three decisions, one complete saved event, a retry after a price rise that keeps the original cost, a reused key with another scenario, and the same key used by two tenants.
+- **Checked:** in a temporary copy, since deleted, Claude Code made six deliberate mistakes. The tests caught five. They did not catch the sixth, removing the lock.
+- **Checked:** Claude Code then tried the lock by hand with two database connections. A second request for the same tenant had to wait, and another tenant's request did not. This check is not an automated test.
+- **Not yet tested automatically:** the lock and simultaneous requests. These tests are planned for the end of Phase 2.
+- **Not yet built:** quota and payment checks, the time limits, and any endpoint that records usage.
+
+**Correction to Stage 3:** the `X-API-Key` header was already in the approved `DESIGN.md`. Claude Code missed this when it suggested `Authorization: Bearer`, so my choice matched the design.
