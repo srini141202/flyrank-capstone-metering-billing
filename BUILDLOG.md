@@ -6,7 +6,8 @@ A record of development progress, technical decisions, AI assistance, correction
 
 - **Claude Code** drafted and revised all the documents, including this log and the diagrams. It proposed most of the technical decisions, explained the concepts and set the exercises.
 - **I** worked through the exercises with its guidance, reviewed the documents, asked for corrections and approved the changes.
-- **Not yet done by anyone:** application code and application testing.
+
+Phase 2 records who wrote each part separately.
 
 ## Phase 1: Design
 
@@ -30,7 +31,7 @@ A record of development progress, technical decisions, AI assistance, correction
 | Add the `small` scenario and place `GET /usage` in Phase 2 (suggested by Claude Code, approved by me on 29 December 2026) | Done |
 | Approve the time limit and recovery design for `POST /generate` (proposed by Claude Code, approved by me on 29 December 2026) | Done |
 | Choose the exact time limits, after measuring normal requests | Unresolved |
-| Application implementation: code, migrations, tests and Stripe integration | Not started |
+| Application implementation: code, migrations, tests and Stripe integration | Started in Phase 2, below |
 
 ### Technical decisions
 
@@ -60,7 +61,7 @@ These are design decisions. None has been implemented yet.
 - **Design:** Claude Code proposed the table structure and the decisions above. It also suggested Pro's limits and all prices. I approved both on 29 December 2026, without changes. Free's limits come from the capstone brief. It also proposed a five-second limit for `POST /generate`. I did not approve it and asked for a fuller design first. I approved the revised approach on 29 December 2026, with the exact limits left open.
 - **Documentation:** Claude Code wrote `DESIGN.md`, `DESIGN_OVERVIEW.md`, `.gitignore` and this log.
 - **Learning support:** Claude Code explained the concepts, set exercises and reviewed my answers.
-- **Implementation and debugging:** none yet, as no application code exists.
+- **Implementation and debugging:** none in Phase 1, as no application code existed.
 
 ### Concepts and exercises covered
 
@@ -99,4 +100,29 @@ I worked through guided exercises on:
 - **Checked:** Claude Code viewed all five diagrams on GitHub after the initial push. All five displayed, but GitHub's automatic layout placed step 3 of the worker diagram above steps 1 and 2. Two layout settings were added so that it starts at step 1; its steps, arrows and wording are unchanged. The corrected diagram was checked in GitHub's preview before being committed.
 - **Checked:** Claude Code recalculated the cost of all three scenarios, and the calls each allows on Free, with a short inline Python script. This checked the documents' arithmetic only, not application code.
 - **Checked:** Claude Code read PostgreSQL 17's documentation and source code on timeouts while researching the time limit design. Nothing was run, so the timeout and recovery behaviour is untested.
-- **Not yet tested:** any system behaviour. There is no application code and no automated tests, so the design's guarantees remain unproven.
+- **Not tested in Phase 1:** any system behaviour. There was no application code and there were no automated tests, so the design's guarantees were unproven.
+
+## Phase 2: Core billing logic
+
+**Status:** in progress. Only the project setup is done. No billing logic, tables or migrations exist yet
+
+### Stage 0: Project setup
+
+**Date:** 30 December 2026
+
+| Work | Who | Status |
+|---|---|---|
+| Create the virtual environment and install the eight approved packages | Claude Code | Done |
+| `requirements.txt`, `compose.yaml`, `.env.example`, `pytest.ini` | Claude Code | Done |
+| `app/config.py` and its test, `tests/test_config.py` | Claude Code | Done |
+| Run the automated test | Claude Code, then me | Done |
+| Stop and restart the database to check that it works for me | Me | Done |
+| Answer three questions on virtual environments, stored data and missing passwords | Me, reviewed by Claude Code | Done |
+
+**Verification**
+
+- **Tested:** one automated test passes. It checks that the database password reaches the connection address and is hidden when the settings are printed.
+- **Checked:** Claude Code connected to PostgreSQL 17.12 using the project's settings, before and after a restart, and found no tables.
+- **Checked:** loading the settings without a user, password or database name fails and names the missing values.
+- **Checked:** Git ignores `.env` and `.venv`, and the real password is in no file that Git can see.
+- **Not yet tested:** any billing behaviour.
