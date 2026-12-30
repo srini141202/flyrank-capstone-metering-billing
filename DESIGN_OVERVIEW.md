@@ -16,13 +16,13 @@ A SaaS company needs to know how much each customer has used, what it costs, and
 | `usage_events` | One row per billable request, with its tokens and cost |
 | `stripe_events` | Verified Stripe events waiting for the background worker |
 
-Free allows 1,000 calls and 100,000 tokens a month (set by the brief). Pro's 50,000 calls and 5,000,000 tokens are proposed. Money is stored as whole nano-dollars.
+Free allows 1,000 calls and 100,000 tokens a month (set by the brief). Pro allows 50,000 calls and 5,000,000 tokens (an approved design decision). Money is stored as whole nano-dollars.
 
 ## API
 
 | Endpoint | Purpose |
 |---|---|
-| `POST /generate` | The one billable action, with simulated token counts set by the server |
+| `POST /generate` | The one billable action. The customer picks `small`, `standard` or `large`, and the server sets the simulated token counts |
 | `GET /usage` | This month's usage, limits and cost |
 | `POST /checkout` | A Stripe Checkout link for Pro (test mode) |
 | `POST /webhooks/stripe` | Signed Stripe events, the only way a plan changes |

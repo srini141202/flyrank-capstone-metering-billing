@@ -152,9 +152,9 @@ The words `key`, `text`, `number` and `time` only describe the kind of value; th
 | Plan | API calls / month | AI tokens / month | Source |
 |---|---|---|---|
 | Free | 1,000 | 100,000 | Set by the capstone brief |
-| Pro | 50,000 | 5,000,000 | **Proposed**, awaiting approval |
+| Pro | 50,000 | 5,000,000 | Approved design decision |
 
-- **Boundary:** allow if `used + requested <= limit`, for calls **and** tokens. On Free, call 1,000 succeeds and call 1,001 is rejected.
+- **Boundary:** allow if `used + requested <= limit`, for calls **and** tokens. On Free, a tenant that makes only `small` requests succeeds on call 1,000 and is rejected on call 1,001.
 - **Tokens used** is the total billable token count, defined below.
 - **Month:** calendar month in UTC. Upgrading raises the limit but does not reset usage.
 
@@ -169,7 +169,7 @@ The words `key`, `text`, `number` and `time` only describe the kind of value; th
 
 The total billable token count is the sum of these four non-overlapping categories. Some providers report totals that include cached or reasoning tokens, and those must be separated first. For example, 1,200 total input tokens including 1,000 cached, and 150 total output tokens including 50 reasoning, become 200 input, 1,000 cached input, 100 output and 50 reasoning tokens: 1,350 in total.
 
-**Proposed prices, awaiting approval.** The brief sets the pricing rules but not the prices. These constants will be pinned in config, and the examples below use them.
+**Approved prices.** The brief sets the pricing rules but not the prices. These constants will be pinned in config, and the examples below use them.
 
 | Item | API call | Input token | Cached input token | Output token | Reasoning token |
 |---|---|---|---|---|---|
@@ -181,21 +181,26 @@ Money is stored as whole nano-dollars ($1 = 1,000,000,000), never as floats. Cos
 
 No AI model is called. The customer chooses a scenario by name, and the **server** looks up its fixed token counts in config. Customers never supply billable amounts.
 
-| Scenario | Input | Cached input | Output | Reasoning | Total tokens |
-|---|---|---|---|---|---|
-| `standard` | 200 | 1,000 | 100 | 50 | 1,350 |
-| `large` | 4,000 | 3,000 | 2,000 | 1,000 | 10,000 |
+| Scenario | Input | Cached input | Output | Reasoning | Total tokens | Cost with one call (nano-dollars) |
+|---|---|---|---|---|---|---|
+| `small` | 10 | 0 | 10 | 0 | 20 | 1,050,000 |
+| `standard` | 200 | 1,000 | 100 | 50 | 1,350 | 1,900,000 |
+| `large` | 4,000 | 3,000 | 2,000 | 1,000 | 10,000 | 17,300,000 |
+
+The scenarios let each limit be reached separately. On Free, 1,000 `small` requests reach the call limit with only 20,000 tokens used, and 10 `large` requests reach exactly 100,000 tokens with only 10 calls used.
 
 ## API
 
 | Endpoint | Purpose | Error replies |
 |---|---|---|
-| `POST /generate` | Dummy billable action: 1 call plus the scenario's tokens | 401, 402, 422, 429 |
+| `POST /generate` | Dummy billable action: 1 call plus the scenario's tokens | 401, 402, 422, 429, 503, 504 |
 | `GET /usage` | This month's `used`, `limit` and cost | 401 |
 | `POST /checkout` | Returns a Stripe Checkout link for Pro | 401, 409 |
 | `POST /webhooks/stripe` | Receives signed Stripe events | 400 |
 
-Customer endpoints need an `X-API-Key` header. `POST /generate` also needs `Idempotency-Key`. Every error explains its reason; 429 also sends `Retry-After`.
+`POST /generate` and `GET /usage` are built in Phase 2, and the two Stripe-related endpoints in Phase 3.
+
+Customer endpoints need an `X-API-Key` header. `POST /generate` also needs `Idempotency-Key`. Every error explains its reason; 429 and 503 also send `Retry-After`.
 
 **429 or 402:** a used-up quota returns 429, and a failed subscription payment returns 402. The brief describes 402 as "upgrade/payment required", so using it only for payment problems is this design's interpretation.
 
@@ -273,6 +278,46 @@ Every red box ends the request **without** saving a usage event. A rejection ins
 A rejected request saves no event, so the same key can be tried again later. The retry check comes before the limit check, so a retry of the 1,000th call still gets its original reply.
 
 **How the lock prevents overuse:** the lock is `SELECT ... FOR UPDATE`. A second request for the same tenant waits until the first commits; other tenants do not wait. The plan, status and usage are read only **after** the lock is held. Under PostgreSQL's default `READ COMMITTED` level, each query sees everything committed before it started, so the second request counts the first one's event. Counting before locking would use an out-of-date total. All code that saves usage must follow this path.
+
+### Time limits and recovery
+
+The diagram above shows the normal flow. A request could also hang while holding its tenant's lock, so PostgreSQL applies two time limits to the metering transaction only (steps 3 to 7):
+
+| PostgreSQL setting | What it limits | When it expires |
+|---|---|---|
+| `lock_timeout` | Each wait for a lock | Only the waiting statement fails. The session stays open, and the transaction keeps any locks it already holds until the API sends `ROLLBACK` |
+| `transaction_timeout` | The whole transaction | PostgreSQL terminates the session. Ending the session undoes the transaction and releases its locks, so the API sends nothing and discards the connection |
+
+`lock_timeout` must be shorter than `transaction_timeout`. The exact values are not decided yet.
+
+**Other PostgreSQL timeouts:** if `transaction_timeout` is shorter than or equal to `statement_timeout` or `idle_in_transaction_session_timeout`, PostgreSQL ignores that other, longer timeout. If the other one is shorter, it still applies and can expire first: `statement_timeout` fails only the statement, so the API must send `ROLLBACK`, and `idle_in_transaction_session_timeout` terminates the session. Both are off by default but can be set for a server, database or user, so the final configuration must check the values that apply to the metering session.
+
+**PostgreSQL owns the timer.** A timer in the API would stop only the waiting, and the database could still commit after the customer had been told that the request failed. The reply depends on whether `COMMIT` may already have been sent.
+
+**Failure before `COMMIT` is sent:** nothing can be saved, because PostgreSQL commits only when it is told to. The API makes sure that it never sends `COMMIT` for this attempt, then replies 503:
+
+- After `lock_timeout`, it sends `ROLLBACK` and waits for confirmation first. If `ROLLBACK` fails, it discards the connection.
+- After `transaction_timeout` or a lost connection, the session has ended or can no longer be used. PostgreSQL may finish the rollback and release the lock slightly after the API notices. A retry that arrives in between waits for the lock.
+
+**Connection or session failure once `COMMIT` may have been sent:** the API cannot assume either result, whatever caused the failure, so it never replies 503 straight away. It uses this reconciliation flow instead: it opens a new connection, starts a new transaction with the same two limits, locks the tenant's row and looks up the idempotency key. The original transaction holds that lock until it ends, so once the new transaction has the lock, the answer is final.
+
+| What is known | Reply |
+|---|---|
+| The attempt failed before `COMMIT` was sent, including through a time limit | **503**: nothing was saved |
+| `COMMIT` was sent, and PostgreSQL replied with an error while the session stayed open | **503**: nothing was saved |
+| Reconciliation finds the original event | **200**: the original reply |
+| Reconciliation holds the lock and does not find the key | **503**: nothing was saved |
+| Reconciliation cannot be completed | **504**: the result is unknown |
+
+So 503 always means that this attempt saved nothing, and 504 is the only reply that means "unknown".
+
+If reconciliation finds the key saved with different contents, another request has used it, and step 4 applies: **422**.
+
+**Silent network failure:** the network between the API and PostgreSQL can fail without either side being told. PostgreSQL's time limits run on the database server, so they can still end the transaction there, but they do not necessarily tell the API that the connection has failed. The API could then wait for a reply much longer than intended.
+
+Connection-level timeouts and TCP keepalives must therefore be considered during implementation, for the original connection and for the one used by reconciliation. They detect a failed connection; they do not show whether a transaction was committed. The rules above still decide the reply: if `COMMIT` may have been sent, the API uses reconciliation and never assumes that the transaction failed.
+
+**Retries:** after a 503 or 504, the customer must retry with the **same** idempotency key. If the event was saved, the retry gets the original reply. If not, it is processed as a new request, so it can still get 402 or 429. A new key could charge the customer twice.
 
 ## Stripe sync and background job
 
@@ -434,7 +479,9 @@ Data    database models and queries                       -> PostgreSQL
 
 ## To decide in Phase 2
 
-- Should `POST /generate` also have a transaction timeout? A hung request could hold its tenant's lock.
+**Unresolved:** the exact values of `lock_timeout` and `transaction_timeout` for `POST /generate`. They will be chosen after measuring how long normal requests take, and `lock_timeout` must be the shorter one. The choice must also account for `statement_timeout` and `idle_in_transaction_session_timeout`, as described in "Time limits and recovery".
+
+**Unresolved:** which connection-level timeout and TCP keepalive settings to use, and their values, so that the API notices a silent network failure in reasonable time. They will be chosen once they can be tested.
 
 ## To decide in Phase 3
 

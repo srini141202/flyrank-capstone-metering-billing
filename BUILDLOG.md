@@ -10,7 +10,7 @@ A record of development progress, technical decisions, AI assistance, correction
 
 ## Phase 1: Design
 
-**Dates:** 28–29 December 2026
+**Dates:** 28–30 December 2026
 
 **Status:** design drafted and reviewed, not implemented. The first commit is in a public GitHub repository
 
@@ -26,6 +26,10 @@ A record of development progress, technical decisions, AI assistance, correction
 | Verify `.gitignore` | Done |
 | Make the first local commit | Done |
 | Create the public GitHub repository and make the initial push | Done |
+| Approve Pro's limits and all prices (suggested by Claude Code, approved by me on 29 December 2026) | Done |
+| Add the `small` scenario and place `GET /usage` in Phase 2 (suggested by Claude Code, approved by me on 29 December 2026) | Done |
+| Approve the time limit and recovery design for `POST /generate` (proposed by Claude Code, approved by me on 29 December 2026) | Done |
+| Choose the exact time limits, after measuring normal requests | Unresolved |
 | Application implementation: code, migrations, tests and Stripe integration | Not started |
 
 ### Technical decisions
@@ -40,6 +44,12 @@ These are design decisions. None has been implemented yet.
 | Lock per tenant while checking quota and saving usage | Intended to stop simultaneous requests from exceeding a limit |
 | Allow when `used + requested <= limit`, for both calls and tokens | Gives an exact, testable boundary |
 | 429 for an exhausted quota; 402 for a payment problem | Tells the customer which action will fix the problem |
+| Pro allows 50,000 calls and 5,000,000 tokens a month | The brief sets only Free's limits. Pro is 50 times larger, so upgrading makes a clear difference |
+| Prices in nano-dollars: 1,000,000 per API call, 1,000 per input token, 100 per cached input token, and 4,000 per output or reasoning token | The brief sets pricing rules but no prices. Cached input is cheaper, reasoning costs the same as output, and the sums are easy to check by hand |
+| Three scenarios: `small` (20 tokens), `standard` (1,350) and `large` (10,000) | Each Free limit can be reached separately: calls with `small`, tokens with `large` |
+| Build `GET /usage` in Phase 2, alongside `POST /generate` | Quota checks need the same monthly totals, and Phase 3 uses it to show Pro's limits |
+| PostgreSQL's `lock_timeout` and a longer `transaction_timeout` on the metering transaction only | Intended to stop a hung request from holding its tenant's lock. A timer in the API could report a failure that the database then commits |
+| 503 means nothing was saved; 504 means the result is unknown. A connection lost during `COMMIT` is checked on a new connection, under the tenant's lock | Intended to avoid telling a customer that a request failed when it was saved. Retrying with the same key prevents a double charge |
 | Money stored as whole nano-dollars | Token prices are far below one cent, and floats are not exact |
 | Only signed Stripe events can change a plan | Visiting a success page does not prove payment |
 | Background worker using a PostgreSQL table as its queue | Intended to meet the background job requirement without extra infrastructure |
@@ -47,7 +57,7 @@ These are design decisions. None has been implemented yet.
 
 ### AI assistance
 
-- **Design:** Claude Code proposed the table structure and the decisions above. It also suggested Pro's limits and all prices. `DESIGN.md` marks these as proposed until I approve them. Free's limits come from the capstone brief.
+- **Design:** Claude Code proposed the table structure and the decisions above. It also suggested Pro's limits and all prices. I approved both on 29 December 2026, without changes. Free's limits come from the capstone brief. It also proposed a five-second limit for `POST /generate`. I did not approve it and asked for a fuller design first. I approved the revised approach on 29 December 2026, with the exact limits left open.
 - **Documentation:** Claude Code wrote `DESIGN.md`, `DESIGN_OVERVIEW.md`, `.gitignore` and this log.
 - **Learning support:** Claude Code explained the concepts, set exercises and reviewed my answers.
 - **Implementation and debugging:** none yet, as no application code exists.
@@ -77,6 +87,7 @@ I worked through guided exercises on:
 | Omission | The worker design did not check claim expiry before processing, or limit how long a hung worker could hold locks | Added one definition of a valid claim, plus transaction and worker timeouts. This requires PostgreSQL 17 or later |
 | Clarification | The worker design did not state plainly that alerts can repeat, or separate the internal watchdog, Docker Compose's restart policy and an external supervisor | The design now says that a running worker attempts each alert at least once, and that seeing it depends on worker recovery and log retention. A completely frozen worker is a documented limitation, as no external supervisor is included |
 | Omission | Checking for an event ID before inserting it could allow simultaneous duplicate webhook deliveries to pass the check | The receiving flow was corrected using an atomic `INSERT ... ON CONFLICT (event_id) DO NOTHING` operation |
+| AI error | Claude Code's two original scenarios used so many tokens that a Free tenant would always reach the token limit first, so the 1,000-call limit could not be reached through the API. Claude Code found this while preparing the Phase 2 plan | Added the `small` scenario. `standard` and `large` are unchanged |
 
 ### Verification
 
@@ -86,4 +97,6 @@ I worked through guided exercises on:
 - **Checked:** Claude Code listed the settings of the PostgreSQL 16 and 17 Docker images. `transaction_timeout` exists in 17 and not in 16. Its behaviour was not tested.
 - **Checked:** Claude Code rendered the five `DESIGN.md` diagrams with Mermaid 11 in a browser, in light and dark mode, without syntax errors.
 - **Checked:** Claude Code viewed all five diagrams on GitHub after the initial push. All five displayed, but GitHub's automatic layout placed step 3 of the worker diagram above steps 1 and 2. Two layout settings were added so that it starts at step 1; its steps, arrows and wording are unchanged. The corrected diagram was checked in GitHub's preview before being committed.
+- **Checked:** Claude Code recalculated the cost of all three scenarios, and the calls each allows on Free, with a short inline Python script. This checked the documents' arithmetic only, not application code.
+- **Checked:** Claude Code read PostgreSQL 17's documentation and source code on timeouts while researching the time limit design. Nothing was run, so the timeout and recovery behaviour is untested.
 - **Not yet tested:** any system behaviour. There is no application code and no automated tests, so the design's guarantees remain unproven.
