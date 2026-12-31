@@ -1,6 +1,8 @@
-"""Single database steps: find, lock and save."""
+"""Single database steps: find, lock, save and add up."""
 
-from sqlalchemy import Connection, Row, insert, select
+from datetime import datetime
+
+from sqlalchemy import BigInteger, Connection, Row, cast, func, insert, select
 
 from app.data.models import Tenant, UsageEvent
 
@@ -35,4 +37,33 @@ def save_usage_event(connection: Connection, **values) -> Row:
     """Save one event and return it."""
     return connection.execute(
         insert(UsageEvent).values(**values).returning(UsageEvent)
+    ).one()
+
+
+def sum_usage(
+    connection: Connection, tenant_id: int, start: datetime, end: datetime
+) -> Row:
+    """Add up one tenant's usage. start is included and end is not."""
+
+    def total(column):
+        # SUM gives NULL when there are no events, so use 0. The cast returns an
+        # int, because PostgreSQL's SUM of a BIGINT is a decimal.
+        return cast(func.coalesce(func.sum(column), 0), BigInteger)
+
+    tokens = (
+        UsageEvent.input_tokens
+        + UsageEvent.cached_input_tokens
+        + UsageEvent.output_tokens
+        + UsageEvent.reasoning_tokens
+    )
+    return connection.execute(
+        select(
+            total(UsageEvent.calls).label("calls"),
+            total(tokens).label("tokens"),
+            total(UsageEvent.cost_nano_dollars).label("cost_nano_dollars"),
+        ).where(
+            UsageEvent.tenant_id == tenant_id,
+            UsageEvent.created_at >= start,
+            UsageEvent.created_at < end,
+        )
     ).one()

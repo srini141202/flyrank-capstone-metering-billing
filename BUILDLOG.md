@@ -104,7 +104,7 @@ I worked through guided exercises on:
 
 ## Phase 2: Core billing logic
 
-**Status:** in progress. The project setup, cost calculation, first four database tables, API key check and usage recording are done. No endpoints exist yet, so only the tests record usage so far
+**Status:** in progress. The project setup, cost calculation, first four database tables, API key check, usage recording and monthly totals are done. No endpoints exist yet, so only the tests use them so far
 
 ### Stage 0: Project setup
 
@@ -234,3 +234,29 @@ I worked through guided exercises on:
 - **Not yet built:** quota and payment checks, the time limits, and any endpoint that records usage.
 
 **Correction to Stage 3:** the `X-API-Key` header was already in the approved `DESIGN.md`. Claude Code missed this when it suggested `Authorization: Bearer`, so my choice matched the design.
+
+### Stage 5: Monthly usage
+
+**Date:** 31 December 2026
+
+| Work | Who | Status |
+|---|---|---|
+| Exercises on month edges, UTC, adding up events and empty totals | Me, reviewed by Claude Code | Done |
+| Name, inputs and description of `month_bounds` in `app/logic/months.py`, and its 5 tests | Claude Code | Done |
+| The calculation inside `month_bounds` | Me, with hints, a similar example and an outline from Claude Code | Done |
+| `sum_usage` in `app/data/queries.py`, which adds up one tenant's calls, tokens and cost | Claude Code | Done |
+| 3 database tests in `tests/test_usage.py` | Claude Code | Done |
+
+**What I learned**
+
+- My `month_bounds` was right on the fourth try. I first left out the months other than December, then put the month in the year's place, then typed 12 as the year. The test messages and hints helped me find each mistake.
+- I first thought that `<= 23:59:59` would still count an event half a second later. It would not, and that event would be in neither month, so it would never be billed.
+- I needed more practice on what a missing total causes. Adding a number to `None` is a `TypeError`, not a `ValueError`.
+
+**Verification**
+
+- **Tested:** all 48 automated tests pass. The 8 new ones cover an ordinary month, December, both edges of a month, a time given in India's time zone, totals for one tenant and one month, and a tenant with no usage.
+- **Checked:** in temporary copies, since deleted, Claude Code tried seven wrong versions of `month_bounds` and ten mistakes in `sum_usage`. At least one test caught each of them.
+- **Checked:** Claude Code ran my `month_bounds` on 6,264 moments from 2024 to 2028. Each one was in exactly one month.
+- **Not yet tested:** the speed of adding up many events.
+- **Not yet built:** quota checks and `GET /usage`, which will use these totals.
