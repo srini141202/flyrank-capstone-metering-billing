@@ -104,7 +104,7 @@ I worked through guided exercises on:
 
 ## Phase 2: Core billing logic
 
-**Status:** in progress. The project setup, cost calculation, first four database tables, API key check, usage recording and monthly totals are done. No endpoints exist yet, so only the tests use them so far
+**Status:** in progress. The project setup, cost calculation, first four database tables, API key check, usage recording, monthly totals and limit check are done. No endpoints exist yet, so only the tests use them so far
 
 ### Stage 0: Project setup
 
@@ -260,3 +260,30 @@ I worked through guided exercises on:
 - **Checked:** Claude Code ran my `month_bounds` on 6,264 moments from 2024 to 2028. Each one was in exactly one month.
 - **Not yet tested:** the speed of adding up many events.
 - **Not yet built:** quota checks and `GET /usage`, which will use these totals.
+
+### Stage 6: Limit check
+
+**Dates:** 31 December 2026 – 1 January 2027
+
+| Work | Who | Status |
+|---|---|---|
+| Exercises on the limit rule, requests exactly at a limit, and 402 or 429 | Me, reviewed by Claude Code | Done |
+| Name, inputs and description of `is_within_limits` in `app/logic/quota.py`, and one example test | Claude Code | Done |
+| The rule inside `is_within_limits` | Me, with a similar example from Claude Code. Right on the first try | Done |
+| 2 tests at the call limit in `tests/test_quota.py` | Me, after Claude Code showed me the finished pair | Done |
+| 2 tests at the token limit in `tests/test_quota.py` | Me, with hints from Claude Code | Done |
+| Spacing tidied in both files, without changing the code | Claude Code | Done |
+
+**What I learned**
+
+- My first four tests passed but proved nothing. Their numbers were far from the limits, and two tests named "blocked" expected "allowed".
+- I had carried the totals from one test into the next, because I thought each test continued from the one before. Each test is separate and sets its own starting numbers.
+- A test right next to the limit is the strongest. A total of 110,000 tokens is blocked even by a rule that wrongly allows one token too many. A total of 100,001 catches that mistake.
+- I once ran the tests before saving my change, so they checked the old file.
+
+**Verification**
+
+- **Tested:** all 53 automated tests pass. The 5 new ones cover a request well inside both limits, calls 1,000 and 1,001, and totals of 100,000 and 100,001 tokens.
+- **Checked:** in temporary copies, since deleted, Claude Code ran my tests against wrong versions of the rule. My first tests caught none of them. The finished tests catch all nine that were tried.
+- **Not yet built:** reading the customer's plan and usage for this check, the payment check, and the 402 and 429 replies.
+- **Not yet tested:** two requests competing for the last call. This test is planned for the end of Phase 2.
