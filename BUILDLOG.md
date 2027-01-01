@@ -104,7 +104,7 @@ I worked through guided exercises on:
 
 ## Phase 2: Core billing logic
 
-**Status:** in progress. The project setup, cost calculation, first four database tables, API key check, usage recording, monthly totals and limit check are done, and `POST /generate` and `GET /usage` use them. Automated tests cover simultaneous requests, the time limits and a connection that breaks during `COMMIT`. Still to come: settings for a silent network failure, and the summary of evidence
+**Status:** in progress. The project setup, cost calculation, first four database tables, API key check, usage recording, monthly totals and limit check are done, and `POST /generate` and `GET /usage` use them. Automated tests cover simultaneous requests, the time limits and a connection that breaks during `COMMIT`. Still to come: the summary of evidence
 
 ### Stage 0: Project setup
 
@@ -357,7 +357,7 @@ I worked through guided exercises on:
 | Approve 2 seconds for the lock and 5 seconds for the transaction | Me | Done |
 | The time limits, the check after `COMMIT`, and the 503 and 504 replies | Claude Code | Done |
 | 4 tests in `tests/test_time_limits.py` and 6 in `tests/test_commit_failures.py` | Claude Code | Done |
-| Settings that notice a silent network failure | - | Unresolved |
+| Settings that notice a silent network failure | Claude Code | Done in part 3 |
 
 **How the limits were chosen**
 
@@ -377,3 +377,31 @@ Claude Code timed requests in a temporary database, since deleted. The slowest c
 - **Checked:** Claude Code's first versions of some tests were weak. One missed a limit that stayed on after its transaction, and with some mistakes the tests waited forever and did not fail. Both problems are fixed.
 - **Checked by hand, no permanent test:** the test database refused new connections after an event was saved. The reply was 504, and the retry got 200 with no second charge.
 - **Not yet built:** settings for a silent network failure. Until then, the API could wait much longer than 5 seconds if the network fails without telling it.
+
+### Stage 8, part 3: Silent network failure
+
+**Date:** 1 January 2027
+
+| Work | Who | Status |
+|---|---|---|
+| Exercises on connect timeouts, keepalives and silence before or during `COMMIT` | Me, reviewed by Claude Code | Done |
+| Suggest the values. They come from reasoning, not from measuring | Claude Code | Done |
+| Approve 3 seconds to connect, a keepalive of about 11 seconds, and 11 seconds for `tcp_user_timeout` | Me | Done |
+| The connection settings, and 3 tests in `tests/test_database.py` | Claude Code | Done |
+
+**What I learned**
+
+- PostgreSQL's time limits free the lock, but if the network dies silently, our API may never hear about it.
+- A dead connection is not the same as an unsaved event. I first answered that silence during `COMMIT` means 503. We have to look first.
+- The keepalive's quiet time counts too: 5 seconds, plus 3 questions 2 seconds apart, is 11 seconds. I first answered 6.
+
+**What the first suggestion missed**
+
+Claude Code first suggested only a connect timeout and a keepalive, and said that they would also notice silence during `COMMIT`. A real network cut showed that this was wrong: a client that had just sent a message was still waiting when the check was stopped, after 50 seconds. Keepalives work only while the connection is quiet. Adding `tcp_user_timeout` fixed it.
+
+**Verification**
+
+- **Tested:** all 94 automated tests pass. The 3 new ones show that connecting gives up after about 3 seconds when a server never answers, that the keepalive values are switched on, and that every connection asks for the 11-second `tcp_user_timeout`.
+- **Checked:** Claude Code made deliberate mistakes in temporary copies, such as leaving out a setting or writing 11 milliseconds by mistake. None of them passed the tests.
+- **Checked by hand, no permanent test:** Claude Code cut the network between two temporary Linux containers, since deleted. With the final settings, PostgreSQL's own client gave up after about 11 seconds, both while waiting and after sending a message. With the default settings, a waiting client was still waiting after 50 seconds.
+- **Not tested:** the whole API during a real network cut. macOS ignores `tcp_user_timeout`, so on my laptop the test shows only that we ask for it.

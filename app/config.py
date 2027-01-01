@@ -64,3 +64,16 @@ LOCK_TIMEOUT = "2s"
 TRANSACTION_TIMEOUT = "5s"
 # By then, PostgreSQL has ended any transaction that was stuck.
 BUSY_RETRY_SECONDS = 5
+
+# How the API notices a silent network failure. An open connection counts as dead after
+# about 11 seconds without any answer. The keepalive (5 + 3 * 2 seconds) works only
+# while we wait quietly. tcp_user_timeout covers a message that we have just sent, such
+# as COMMIT. It works on Linux; macOS ignores it.
+CONNECTION_SETTINGS = {
+    "connect_timeout": 3,
+    "keepalives": 1,  # on
+    "keepalives_idle": 5,  # quiet time before the first "are you there?"
+    "keepalives_interval": 2,  # time between the questions
+    "keepalives_count": 3,  # unanswered questions before giving up
+    "tcp_user_timeout": 11_000,  # the only one in milliseconds
+}

@@ -315,7 +315,15 @@ If reconciliation finds the key saved with different contents, another request h
 
 **Silent network failure:** the network between the API and PostgreSQL can fail without either side being told. PostgreSQL's time limits run on the database server, so they can still end the transaction there, but they do not necessarily tell the API that the connection has failed. The API could then wait for a reply much longer than intended.
 
-Connection-level timeouts and TCP keepalives must therefore be considered during implementation, for the original connection and for the one used by reconciliation. They detect a failed connection; they do not show whether a transaction was committed. The rules above still decide the reply: if `COMMIT` may have been sent, the API uses reconciliation and never assumes that the transaction failed.
+So every connection, including the one used by reconciliation, has its own settings:
+
+| Setting | What it covers | The API gives up after |
+|---|---|---|
+| `connect_timeout` | Opening a connection | 3 seconds |
+| TCP keepalive: 5 seconds of quiet, then 3 questions, 2 seconds apart | Waiting quietly for an answer | About 11 seconds |
+| `tcp_user_timeout` | A message that was sent and never confirmed, such as `COMMIT`. Keepalives do not cover this. Linux only; macOS ignores it | About 11 seconds |
+
+They detect a failed connection; they do not show whether a transaction was committed. The rules above still decide the reply: if `COMMIT` may have been sent, the API uses reconciliation and never assumes that the transaction failed.
 
 **Retries:** after a 503 or 504, the customer must retry with the **same** idempotency key. If the event was saved, the retry gets the original reply. If not, it is processed as a new request, so it can still get 402 or 429. A new key could charge the customer twice.
 
@@ -481,7 +489,7 @@ Data    database models and queries                       -> PostgreSQL
 
 **Decided on 1 January 2027:** for `POST /generate`, `lock_timeout` is 2 seconds and `transaction_timeout` is 5 seconds. They were chosen after measuring on a laptop: with 15 requests at once for a customer with 45,000 events, the longest lock wait was 74 ms and the slowest transaction 107 ms. `statement_timeout` and `idle_in_transaction_session_timeout` are off in the project database, so they cannot expire first. A different server must be measured and checked again.
 
-**Unresolved:** which connection-level timeout and TCP keepalive settings to use, and their values, so that the API notices a silent network failure in reasonable time. They will be chosen once they can be tested.
+**Decided on 1 January 2027:** the connection settings for a silent network failure, listed in "Time limits and recovery". They were checked by cutting the network between two Linux containers, with PostgreSQL's own client. The whole API has not been tested during a real network cut.
 
 ## To decide in Phase 3
 
