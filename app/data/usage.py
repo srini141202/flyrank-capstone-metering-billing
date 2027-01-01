@@ -4,7 +4,9 @@ import hashlib
 import math
 from datetime import UTC, datetime
 
-from sqlalchemy import Connection, Row
+from psycopg.errors import LockNotAvailable
+from sqlalchemy import Connection, Engine, Row
+from sqlalchemy.exc import DBAPIError, OperationalError, SQLAlchemyError
 
 from app.config import SCENARIOS
 from app.data.queries import (
@@ -12,12 +14,37 @@ from app.data.queries import (
     find_usage_event,
     lock_tenant,
     save_usage_event,
+    set_time_limits,
     sum_usage,
 )
 from app.logic.metering import Decision, classify_request
 from app.logic.months import month_bounds
 from app.logic.pricing import calculate_cost
 from app.logic.quota import is_within_limits
+
+
+class TenantBusy(Exception):
+    """The wait for this tenant's lock was too long, so nothing was saved."""
+
+
+class NothingSaved(Exception):
+    """The request was stopped, and we know that its event was not saved."""
+
+    def __init__(self):
+        super().__init__(
+            "The request was stopped before it finished. Nothing was saved. Please "
+            "try again with the same Idempotency-Key."
+        )
+
+
+class ResultUnknown(Exception):
+    """COMMIT may have been sent, and we could not check whether it worked."""
+
+    def __init__(self):
+        super().__init__(
+            "We do not know whether this request was saved. Please try again with the "
+            "same Idempotency-Key, so that you cannot be charged twice."
+        )
 
 
 class PaymentRequired(Exception):
@@ -32,23 +59,43 @@ class LimitReached(Exception):
         self.seconds_until_reset = seconds_until_reset
 
 
+def hash_request(scenario: str) -> str:
+    return hashlib.sha256(scenario.encode()).hexdigest()
+
+
+def find_decision(
+    connection: Connection, tenant_id: int, idempotency_key: str, scenario: str
+) -> tuple[Decision, Row | None]:
+    """Look for an event saved under this key, and compare it with this request."""
+    event = find_usage_event(connection, tenant_id, idempotency_key)
+    saved_hash = None if event is None else event.request_hash
+    return classify_request(saved_hash, hash_request(scenario)), event
+
+
 def record_usage(
     connection: Connection, *, tenant_id: int, idempotency_key: str, scenario: str
 ) -> tuple[Decision, Row]:
     """Return the decision and the event that is saved under this key.
 
-    Raises PaymentRequired or LimitReached if a new request is refused. The caller
-    owns the transaction: the event is kept, and the lock released, only when it ends.
+    Raises TenantBusy if the lock is not free in time, and PaymentRequired or
+    LimitReached if a new request is refused. The caller owns the transaction: the
+    event is kept, and the lock released, only when it ends.
     """
-    lock_tenant(connection, tenant_id)
+    set_time_limits(connection)
+    try:
+        lock_tenant(connection, tenant_id)
+    except OperationalError as error:
+        if isinstance(error.orig, LockNotAvailable):
+            raise TenantBusy(
+                "Another request for this account is still running. Nothing was "
+                "saved. Please try again with the same Idempotency-Key."
+            ) from error
+        raise
+
     # Read after any wait for the lock, because this time decides the month.
     now = datetime.now(UTC)
 
-    request_hash = hashlib.sha256(scenario.encode()).hexdigest()
-    event = find_usage_event(connection, tenant_id, idempotency_key)
-    saved_hash = None if event is None else event.request_hash
-
-    decision = classify_request(saved_hash, request_hash)
+    decision, event = find_decision(connection, tenant_id, idempotency_key, scenario)
     if decision != "new":
         return decision, event
 
@@ -81,9 +128,63 @@ def record_usage(
         connection,
         tenant_id=tenant_id,
         idempotency_key=idempotency_key,
-        request_hash=request_hash,
+        request_hash=hash_request(scenario),
         **usage,
         cost_nano_dollars=calculate_cost(**usage),
         created_at=now,
     )
+    return decision, event
+
+
+def record_and_commit(
+    engine: Engine, *, tenant_id: int, idempotency_key: str, scenario: str
+) -> tuple[Decision, Row]:
+    """Record usage in its own transaction, and find out whether it was saved.
+
+    Raises what record_usage raises, NothingSaved, or ResultUnknown.
+    """
+    request = {
+        "tenant_id": tenant_id,
+        "idempotency_key": idempotency_key,
+        "scenario": scenario,
+    }
+    with engine.connect() as connection:
+        try:
+            result = record_usage(connection, **request)
+        except DBAPIError as error:
+            # COMMIT was not sent yet, so a lost connection cannot have saved anything.
+            if error.connection_invalidated:
+                raise NothingSaved from error
+            raise
+
+        try:
+            connection.commit()
+            return result
+        except DBAPIError as error:
+            # The connection still works, so PostgreSQL itself refused the COMMIT.
+            if not error.connection_invalidated:
+                raise NothingSaved from error
+
+    # The connection was lost during COMMIT, so we must look before we answer.
+    return check_after_commit(engine, **request)
+
+
+def check_after_commit(
+    engine: Engine, *, tenant_id: int, idempotency_key: str, scenario: str
+) -> tuple[Decision, Row]:
+    """Find out whether a request was saved. This only looks; it never saves."""
+    try:
+        with engine.connect() as connection:
+            set_time_limits(connection)
+            # The first transaction holds this lock until it ends. Once we have the
+            # lock, what we find is final.
+            lock_tenant(connection, tenant_id)
+            decision, event = find_decision(
+                connection, tenant_id, idempotency_key, scenario
+            )
+    except SQLAlchemyError as error:
+        raise ResultUnknown from error
+
+    if decision == "new":
+        raise NothingSaved
     return decision, event

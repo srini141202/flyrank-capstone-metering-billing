@@ -288,7 +288,7 @@ The diagram above shows the normal flow. A request could also hang while holding
 | `lock_timeout` | Each wait for a lock | Only the waiting statement fails. The session stays open, and the transaction keeps any locks it already holds until the API sends `ROLLBACK` |
 | `transaction_timeout` | The whole transaction | PostgreSQL terminates the session. Ending the session undoes the transaction and releases its locks, so the API sends nothing and discards the connection |
 
-`lock_timeout` must be shorter than `transaction_timeout`. The exact values are not decided yet.
+`lock_timeout` is **2 seconds** and `transaction_timeout` is **5 seconds**. `lock_timeout` must be the shorter one, because waiting for the lock is part of the transaction.
 
 **Other PostgreSQL timeouts:** if `transaction_timeout` is shorter than or equal to `statement_timeout` or `idle_in_transaction_session_timeout`, PostgreSQL ignores that other, longer timeout. If the other one is shorter, it still applies and can expire first: `statement_timeout` fails only the statement, so the API must send `ROLLBACK`, and `idle_in_transaction_session_timeout` terminates the session. Both are off by default but can be set for a server, database or user, so the final configuration must check the values that apply to the metering session.
 
@@ -479,7 +479,7 @@ Data    database models and queries                       -> PostgreSQL
 
 ## To decide in Phase 2
 
-**Unresolved:** the exact values of `lock_timeout` and `transaction_timeout` for `POST /generate`. They will be chosen after measuring how long normal requests take, and `lock_timeout` must be the shorter one. The choice must also account for `statement_timeout` and `idle_in_transaction_session_timeout`, as described in "Time limits and recovery".
+**Decided on 1 January 2027:** for `POST /generate`, `lock_timeout` is 2 seconds and `transaction_timeout` is 5 seconds. They were chosen after measuring on a laptop: with 15 requests at once for a customer with 45,000 events, the longest lock wait was 74 ms and the slowest transaction 107 ms. `statement_timeout` and `idle_in_transaction_session_timeout` are off in the project database, so they cannot expire first. A different server must be measured and checked again.
 
 **Unresolved:** which connection-level timeout and TCP keepalive settings to use, and their values, so that the API notices a silent network failure in reasonable time. They will be chosen once they can be tested.
 

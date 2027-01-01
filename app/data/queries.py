@@ -2,8 +2,9 @@
 
 from datetime import datetime
 
-from sqlalchemy import BigInteger, Connection, Row, cast, func, insert, select
+from sqlalchemy import BigInteger, Connection, Row, cast, func, insert, select, text
 
+from app.config import LOCK_TIMEOUT, TRANSACTION_TIMEOUT
 from app.data.models import Plan, Subscription, Tenant, UsageEvent
 
 
@@ -21,6 +22,12 @@ def find_plan(connection: Connection, tenant_id: int) -> Row:
         .join(Subscription, Subscription.plan_id == Plan.id)
         .where(Subscription.tenant_id == tenant_id)
     ).one()
+
+
+def set_time_limits(connection: Connection) -> None:
+    """Limit this transaction only. LOCAL means the limits end when it does."""
+    connection.execute(text(f"SET LOCAL lock_timeout = '{LOCK_TIMEOUT}'"))
+    connection.execute(text(f"SET LOCAL transaction_timeout = '{TRANSACTION_TIMEOUT}'"))
 
 
 def lock_tenant(connection: Connection, tenant_id: int) -> None:

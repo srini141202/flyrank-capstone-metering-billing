@@ -1,4 +1,4 @@
-"""Approved prices and scenarios, and settings read from the environment."""
+"""Approved prices, scenarios and time limits, and settings from the environment."""
 
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -57,3 +57,10 @@ SCENARIOS = {
         "reasoning_tokens": 1_000,
     },
 }
+
+# PostgreSQL's time limits for recording usage. Waiting for the lock is part of the
+# transaction, so LOCK_TIMEOUT must be the shorter one.
+LOCK_TIMEOUT = "2s"
+TRANSACTION_TIMEOUT = "5s"
+# By then, PostgreSQL has ended any transaction that was stuck.
+BUSY_RETRY_SECONDS = 5

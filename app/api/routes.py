@@ -12,8 +12,16 @@ from app.api.schemas import (
     UsageReply,
     UsedAndLimit,
 )
+from app.config import BUSY_RETRY_SECONDS
 from app.data.queries import find_plan, sum_usage
-from app.data.usage import LimitReached, PaymentRequired, record_usage
+from app.data.usage import (
+    LimitReached,
+    NothingSaved,
+    PaymentRequired,
+    ResultUnknown,
+    TenantBusy,
+    record_and_commit,
+)
 from app.logic.months import month_bounds
 
 router = APIRouter()
@@ -47,14 +55,20 @@ def generate(
 ) -> GenerateReply:
     """Do one billable action, and charge for it only once per idempotency key."""
     try:
-        # One transaction. It is saved at the end, or undone if anything fails.
-        with request.app.state.engine.begin() as connection:
-            decision, event = record_usage(
-                connection,
-                tenant_id=tenant_id,
-                idempotency_key=idempotency_key,
-                scenario=body.scenario,
-            )
+        decision, event = record_and_commit(
+            request.app.state.engine,
+            tenant_id=tenant_id,
+            idempotency_key=idempotency_key,
+            scenario=body.scenario,
+        )
+    except (TenantBusy, NothingSaved) as error:
+        raise HTTPException(
+            status_code=503,
+            detail=str(error),
+            headers={"Retry-After": str(BUSY_RETRY_SECONDS)},
+        ) from error
+    except ResultUnknown as error:
+        raise HTTPException(status_code=504, detail=str(error)) from error
     except PaymentRequired as error:
         raise HTTPException(status_code=402, detail=str(error)) from error
     except LimitReached as error:

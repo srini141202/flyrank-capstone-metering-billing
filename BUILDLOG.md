@@ -30,7 +30,7 @@ Phase 2 records who wrote each part separately.
 | Approve Pro's limits and all prices (suggested by Claude Code, approved by me on 29 December 2026) | Done |
 | Add the `small` scenario and place `GET /usage` in Phase 2 (suggested by Claude Code, approved by me on 29 December 2026) | Done |
 | Approve the time limit and recovery design for `POST /generate` (proposed by Claude Code, approved by me on 29 December 2026) | Done |
-| Choose the exact time limits, after measuring normal requests | Unresolved |
+| Choose the exact time limits, after measuring normal requests | Done in Phase 2, Stage 8 |
 | Application implementation: code, migrations, tests and Stripe integration | Started in Phase 2, below |
 
 ### Technical decisions
@@ -104,7 +104,7 @@ I worked through guided exercises on:
 
 ## Phase 2: Core billing logic
 
-**Status:** in progress. The project setup, cost calculation, first four database tables, API key check, usage recording, monthly totals and limit check are done, and `POST /generate` and `GET /usage` use them. Automated tests now cover simultaneous requests. The time limits are still to come
+**Status:** in progress. The project setup, cost calculation, first four database tables, API key check, usage recording, monthly totals and limit check are done, and `POST /generate` and `GET /usage` use them. Automated tests cover simultaneous requests, the time limits and a connection that breaks during `COMMIT`. Still to come: settings for a silent network failure, and the summary of evidence
 
 ### Stage 0: Project setup
 
@@ -345,3 +345,35 @@ I worked through guided exercises on:
 - **Checked:** in a temporary copy, since deleted, Claude Code broke the lock in five ways, such as removing it or releasing it too early. Both tests failed in all 20 runs each time.
 - **Checked:** without the lock, all ten requests were allowed and the total became 1,009. For the repeated request, the database's unique rule refused the second save, so there was no double charge, but that request failed with an error.
 - **Not yet built:** the time limits, and the 503 and 504 replies.
+
+### Stage 8, part 2: Time limits
+
+**Date:** 1 January 2027
+
+| Work | Who | Status |
+|---|---|---|
+| Exercises on the two time limits, 503, 504 and a connection that breaks during `COMMIT` | Me, reviewed by Claude Code | Done |
+| Measure normal requests and suggest the two limits | Claude Code | Done |
+| Approve 2 seconds for the lock and 5 seconds for the transaction | Me | Done |
+| The time limits, the check after `COMMIT`, and the 503 and 504 replies | Claude Code | Done |
+| 4 tests in `tests/test_time_limits.py` and 6 in `tests/test_commit_failures.py` | Claude Code | Done |
+| Settings that notice a silent network failure | - | Unresolved |
+
+**How the limits were chosen**
+
+Claude Code timed requests in a temporary database, since deleted. The slowest case was 15 requests at once for a customer with 45,000 events. The longest wait for the lock was 74 ms, and the slowest transaction took 107 ms. The limits are much longer than that, because a real server can be slower than my laptop.
+
+**What I learned**
+
+- The lock limit must be the shorter one, because waiting for the lock is part of the transaction. I first answered that it should be longer.
+- 503 is a promise that nothing was saved. I first thought it meant that the request was not received.
+- If the connection breaks during `COMMIT`, we have to look before we answer: found is 200, not there is 503, and could not look is 504. I asked for a second explanation with a smaller example before this was clear.
+- The check takes the lock first, so that it waits for the first transaction to end. I mixed this up with the lock's other job, which is to stop two requests from counting the same total.
+
+**Verification**
+
+- **Tested:** all 91 automated tests pass. The 10 new ones cover a wait that is too long, a request that gets stuck, and a connection that breaks before and after the event is saved. They also cover a check that cannot finish, a safe retry after a 504, and a check that waits for the first transaction.
+- **Checked:** Claude Code made deliberate mistakes in temporary copies, such as removing a limit, or looking before taking the lock. The final tests caught all of them.
+- **Checked:** Claude Code's first versions of some tests were weak. One missed a limit that stayed on after its transaction, and with some mistakes the tests waited forever and did not fail. Both problems are fixed.
+- **Checked by hand, no permanent test:** the test database refused new connections after an event was saved. The reply was 504, and the retry got 200 with no second charge.
+- **Not yet built:** settings for a silent network failure. Until then, the API could wait much longer than 5 seconds if the network fails without telling it.
