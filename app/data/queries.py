@@ -4,7 +4,7 @@ from datetime import datetime
 
 from sqlalchemy import BigInteger, Connection, Row, cast, func, insert, select
 
-from app.data.models import Tenant, UsageEvent
+from app.data.models import Plan, Subscription, Tenant, UsageEvent
 
 
 def find_tenant_id(connection: Connection, api_key_hash: str) -> int | None:
@@ -12,6 +12,15 @@ def find_tenant_id(connection: Connection, api_key_hash: str) -> int | None:
     return connection.scalar(
         select(Tenant.id).where(Tenant.api_key_hash == api_key_hash)
     )
+
+
+def find_plan(connection: Connection, tenant_id: int) -> Row:
+    """Return this tenant's plan, limits and payment status. Every tenant has one."""
+    return connection.execute(
+        select(Plan.name, Plan.call_limit, Plan.token_limit, Subscription.status)
+        .join(Subscription, Subscription.plan_id == Plan.id)
+        .where(Subscription.tenant_id == tenant_id)
+    ).one()
 
 
 def lock_tenant(connection: Connection, tenant_id: int) -> None:

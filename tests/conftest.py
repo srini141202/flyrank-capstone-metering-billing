@@ -7,7 +7,8 @@ from uuid import uuid4
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import text
+from fastapi.testclient import TestClient
+from sqlalchemy import delete, text
 
 # A new random name for every run, so it never belongs to an existing database.
 TEST_DATABASE = f"metering_test_{uuid4().hex}"
@@ -18,6 +19,11 @@ os.environ["POSTGRES_DB"] = TEST_DATABASE
 
 from app.config import Settings  # noqa: E402
 from app.data.database import make_engine  # noqa: E402
+from app.data.models import Subscription, Tenant, UsageEvent  # noqa: E402
+from app.data.queries import find_tenant_id  # noqa: E402
+from app.logic.api_keys import hash_api_key  # noqa: E402
+from app.main import create_app  # noqa: E402
+from scripts.seed import create_customer  # noqa: E402
 
 PROJECT_ROOT = Path(__file__).parent.parent
 
@@ -54,3 +60,31 @@ def connection(engine):
     with engine.connect() as connection:
         yield connection
         connection.rollback()
+
+
+@pytest.fixture
+def client(engine):
+    return TestClient(create_app(engine))
+
+
+@pytest.fixture
+def add_customer(engine):
+    """Save customers for one test, then delete them and their usage.
+
+    They must really be saved, because the app uses its own connection.
+    """
+    tenant_ids = []
+
+    def add(name, plan_name):
+        with engine.begin() as connection:
+            api_key = create_customer(connection, name, plan_name)
+            tenant_id = find_tenant_id(connection, hash_api_key(api_key))
+        tenant_ids.append(tenant_id)
+        return tenant_id, {"X-API-Key": api_key}
+
+    yield add
+
+    with engine.begin() as connection:
+        for table in (UsageEvent, Subscription):
+            connection.execute(delete(table).where(table.tenant_id.in_(tenant_ids)))
+        connection.execute(delete(Tenant).where(Tenant.id.in_(tenant_ids)))

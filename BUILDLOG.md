@@ -104,7 +104,7 @@ I worked through guided exercises on:
 
 ## Phase 2: Core billing logic
 
-**Status:** in progress. The project setup, cost calculation, first four database tables, API key check, usage recording, monthly totals and limit check are done. No endpoints exist yet, so only the tests use them so far
+**Status:** in progress. The project setup, cost calculation, first four database tables, API key check, usage recording, monthly totals and limit check are done, and `POST /generate` and `GET /usage` use them. Time limits and tests with simultaneous requests are still to come
 
 ### Stage 0: Project setup
 
@@ -287,3 +287,36 @@ I worked through guided exercises on:
 - **Checked:** in temporary copies, since deleted, Claude Code ran my tests against wrong versions of the rule. My first tests caught none of them. The finished tests catch all nine that were tried.
 - **Not yet built:** reading the customer's plan and usage for this check, the payment check, and the 402 and 429 replies.
 - **Not yet tested:** two requests competing for the last call. This test is planned for the end of Phase 2.
+
+### Stage 7: `POST /generate` and `GET /usage`
+
+**Date:** 1 January 2027
+
+| Work | Who | Status |
+|---|---|---|
+| Exercises on endpoints, schemas, status codes, the order of the checks and transactions | Me, reviewed by Claude Code | Done |
+| `GET /usage`, its reply schema and the search for a tenant's plan | Claude Code | Done |
+| The two rules in the `GenerateRequest` schema in `app/api/schemas.py`, which accept only known scenarios and no extra fields | Me, with a similar example from Claude Code | Done |
+| Payment and limit checks in `record_usage`, and the `POST /generate` route | Claude Code | Done |
+| 5 tests in `tests/test_usage_api.py` and 21 in `tests/test_generate_api.py` | Claude Code | Done |
+| Shared practice customers in `tests/conftest.py`, and a plan for the customers in `tests/test_metering.py` | Claude Code | Done |
+
+**What I learned**
+
+- I first named the schema's field `scenarios`, so it refused every correct request. The test messages showed me the extra letter.
+- I did not see at first why a customer must not send token counts. The server decides them, so customers cannot lower their own bill.
+- I need to revise why the retry check comes before the limit check. Otherwise, a customer whose 1,000th reply was lost would get 429 for a request that already worked.
+- I mixed up 402 and 429. 402 is a payment problem, and 429 is a used-up limit.
+
+**Decisions**
+
+- An `Idempotency-Key` must have 1 to 255 characters. Claude Code added this rule while writing the route, because a very long key could cause a database error.
+- If the body is broken JSON and the API key is also wrong, the reply is 422 and not 401, because FastAPI reads the body first. This differs slightly from the order in `DESIGN.md`. Nothing is saved.
+
+**Verification**
+
+- **Tested:** all 79 automated tests pass. The 26 new ones cover a new request, a retry, a reused key, invalid requests, missing and wrong API keys, both limits, a failed payment, `Retry-After`, and monthly usage for two tenants.
+- **Checked:** in temporary copies, since deleted, Claude Code made ten deliberate mistakes in `GET /usage`. One was missed at first, so Claude Code improved the test. All ten are now caught.
+- **Checked:** Claude Code made 15 deliberate changes to `POST /generate`. The tests caught 14, and the other did not change what the code does.
+- **Not yet tested:** simultaneous requests, and the app running as a real server. The tests call it directly.
+- **Not yet built:** the time limits, and the 503 and 504 replies.

@@ -1,11 +1,14 @@
 from datetime import UTC, datetime
 
 import pytest
-from sqlalchemy import func, insert, select
+from sqlalchemy import func, select
 
-from app.data.models import Tenant, UsageEvent
+from app.data.models import UsageEvent
+from app.data.queries import find_tenant_id
 from app.data.usage import record_usage
+from app.logic.api_keys import hash_api_key
 from app.logic.metering import classify_request
+from scripts.seed import create_customer
 
 
 def test_unused_key_is_a_new_request():
@@ -21,8 +24,8 @@ def test_same_key_with_different_contents_is_a_conflict():
 
 
 def add_tenant(connection, name):
-    statement = insert(Tenant).values(name=name, api_key_hash=f"hash-of-{name}")
-    return connection.scalar(statement.returning(Tenant.id))
+    api_key = create_customer(connection, name, "Free")
+    return find_tenant_id(connection, hash_api_key(api_key))
 
 
 def count_events(connection):
