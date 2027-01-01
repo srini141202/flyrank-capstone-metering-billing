@@ -104,7 +104,7 @@ I worked through guided exercises on:
 
 ## Phase 2: Core billing logic
 
-**Status:** in progress. The project setup, cost calculation, first four database tables, API key check, usage recording, monthly totals and limit check are done, and `POST /generate` and `GET /usage` use them. Time limits and tests with simultaneous requests are still to come
+**Status:** in progress. The project setup, cost calculation, first four database tables, API key check, usage recording, monthly totals and limit check are done, and `POST /generate` and `GET /usage` use them. Automated tests now cover simultaneous requests. The time limits are still to come
 
 ### Stage 0: Project setup
 
@@ -319,4 +319,29 @@ I worked through guided exercises on:
 - **Checked:** in temporary copies, since deleted, Claude Code made ten deliberate mistakes in `GET /usage`. One was missed at first, so Claude Code improved the test. All ten are now caught.
 - **Checked:** Claude Code made 15 deliberate changes to `POST /generate`. The tests caught 14, and the other did not change what the code does.
 - **Not yet tested:** simultaneous requests, and the app running as a real server. The tests call it directly.
+- **Not yet built:** the time limits, and the 503 and 504 replies.
+
+### Stage 8, part 1: Simultaneous requests
+
+**Date:** 1 January 2027
+
+| Work | Who | Status |
+|---|---|---|
+| Exercises on race conditions, threads and what a race test can check | Me, reviewed by Claude Code | Done |
+| Predict the result without the lock: 1,009 calls on a limit of 1,000 | Me | Done |
+| 2 tests in `tests/test_concurrency.py`. One was planned for me to write, but I asked Claude Code to write both | Claude Code | Done |
+| `tests/helpers.py`, with three steps moved from `tests/test_generate_api.py` so that both files can use them | Claude Code | Done |
+
+**What I learned**
+
+- I can now explain what I could not in Stage 4: tests that send one request at a time never make the lock wait, so they cannot show that it works.
+- A race test cannot say which request wins. It checks the totals instead.
+- A request sent twice at the same moment gets 200 both times. I first thought that the second might get 422, but that is only for different contents.
+
+**Verification**
+
+- **Tested:** all 81 automated tests pass, in 11 full runs in a row. The 2 new ones send ten requests at once for the last call, and the same request twice at once.
+- **Checked:** Claude Code's first version of the ten-request test was weak. Without the lock, it failed in only 1 of 20 runs. A pause of 0.05 seconds between counting and saving, used only in these tests, fixed that.
+- **Checked:** in a temporary copy, since deleted, Claude Code broke the lock in five ways, such as removing it or releasing it too early. Both tests failed in all 20 runs each time.
+- **Checked:** without the lock, all ten requests were allowed and the total became 1,009. For the repeated request, the database's unique rule refused the second save, so there was no double charge, but that request failed with an error.
 - **Not yet built:** the time limits, and the 503 and 504 replies.
