@@ -104,7 +104,7 @@ I worked through guided exercises on:
 
 ## Phase 2: Core billing logic
 
-**Status:** in progress. The project setup, cost calculation, first four database tables, API key check, usage recording, monthly totals and limit check are done, and `POST /generate` and `GET /usage` use them. Automated tests cover simultaneous requests, the time limits and a connection that breaks during `COMMIT`. Still to come: the summary of evidence
+**Status:** done. The project setup, cost calculation, first four database tables, API key check, usage recording, monthly totals and limit check are done, and `POST /generate` and `GET /usage` use them. Automated tests cover simultaneous requests, the time limits and a connection that breaks during `COMMIT`. The proofs are in [EVIDENCE.md](EVIDENCE.md)
 
 ### Stage 0: Project setup
 
@@ -405,3 +405,26 @@ Claude Code first suggested only a connect timeout and a keepalive, and said tha
 - **Checked:** Claude Code made deliberate mistakes in temporary copies, such as leaving out a setting or writing 11 milliseconds by mistake. None of them passed the tests.
 - **Checked by hand, no permanent test:** Claude Code cut the network between two temporary Linux containers, since deleted. With the final settings, PostgreSQL's own client gave up after about 11 seconds, both while waiting and after sending a message. With the default settings, a waiting client was still waiting after 50 seconds.
 - **Not tested:** the whole API during a real network cut. macOS ignores `tcp_user_timeout`, so on my laptop the test shows only that we ask for it.
+
+### Stage 8, part 4: Evidence and the final check
+
+**Date:** 2 January 2027
+
+| Work | Who | Status |
+|---|---|---|
+| Compare the brief with the code, and run the app as a real server for the first time | Claude Code | Done |
+| `EVIDENCE.md` | Claude Code | Done |
+| Fix a bug in the reply to invalid requests, in `app/api/errors.py`, with 3 test cases | Claude Code | Done |
+
+**The bug**
+
+Some strange input, such as `{"scenario": NaN}` or a broken Unicode character, got a 500. The brief asks for a clean 4xx. All 94 tests passed at that time, because none of them sent such input.
+
+The request was refused correctly. But FastAPI's own error reply repeats the customer's input, and these values cannot be written in a reply, so the reply itself crashed. Our reply now says what is wrong and where, without repeating the input. Nothing was charged in either case.
+
+**Verification**
+
+- **Tested:** all 97 automated tests pass. The 3 new cases failed before the fix.
+- **Checked on the real server, with a temporary database:** the same request sent twice saved 1 event. Call 1,000 on Free got 200, and call 1,001 got 429. The costs in `GET /usage` matched the prices. 20 kinds of bad input all got a 4xx. API keys and the database password did not appear in the server's log.
+- **Checked:** Claude Code made four deliberate mistakes in temporary copies, such as not connecting the fix. The tests caught all of them.
+- **Known limit:** the connect timeout test failed a few times because the laptop went to sleep while it was running. It passes when the laptop stays awake.

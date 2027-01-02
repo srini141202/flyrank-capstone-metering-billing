@@ -107,6 +107,28 @@ def test_invalid_request_gets_422_and_is_not_charged(
     assert calls_used(client, headers) == 0
 
 
+@pytest.mark.parametrize(
+    "body",
+    [
+        pytest.param(rb'{"scenario": NaN}', id="not a number"),
+        pytest.param(rb'{"scenario": "\ud800"}', id="broken character"),
+        pytest.param(rb'{"scenario": "small", "\ud800": 1}', id="broken field name"),
+    ],
+)
+def test_input_that_cannot_be_repeated_gets_a_clean_422(client, acme, body):
+    _, headers = acme
+    json_headers = {"Idempotency-Key": "abc", "Content-Type": "application/json"}
+
+    reply = client.post("/generate", headers={**headers, **json_headers}, content=body)
+
+    assert reply.status_code == 422
+    problem = reply.json()["detail"][0]
+    assert problem["loc"][0] == "body"
+    assert problem["msg"]
+    assert "input" not in problem
+    assert calls_used(client, headers) == 0
+
+
 def test_wrong_api_key_gets_401_even_if_the_request_is_invalid(client):
     response = generate(client, {"X-API-Key": "wrong"}, "abc", "huge")
     assert response.status_code == 401
